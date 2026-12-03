@@ -140,6 +140,15 @@ RSpec.describe PreAssembly::DigitalObject do
                              message: 'file_manifest has shelve=yes with publish=no and preserve=no for a single file, which will result in the file being deleted from all systems after accessioning')
         expect(version_client).not_to have_received(:open)
       end
+
+      context 'when the object folder is also missing' do
+        let(:container) { File.join(bc.staging_location, 'zz999zz9999') }
+        let(:object_files) { [] }
+
+        it 'reports the file manifest error first' do
+          expect(status).to include(status: 'error', message: a_string_starting_with('file_manifest has shelve=yes'))
+        end
+      end
     end
 
     context 'when a file manifest sidecar checksum does not match the computed checksum' do

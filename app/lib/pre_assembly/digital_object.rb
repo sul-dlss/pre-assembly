@@ -70,6 +70,9 @@ module PreAssembly
                  message: 'cannot accession when object is already in the process of accessioning' }
       end
 
+      # Validate the manifest first and reuse the parsed result for sidecar checks and metadata.
+      file_manifest&.manifest
+
       # validate the object's files before opening a version in DSA, so that an object with a missing
       # folder is never accessioned (which would unintentionally delete the files already in the repository)
       if (object_validation_message = object_files_valid?)
@@ -78,7 +81,7 @@ module PreAssembly
                  message: object_validation_message }
       end
 
-      file_manifest&.validate_sidecar_checksums!(object: File.basename(container), checksums: object_file_checksums)
+      validate_sidecar_checksums!
 
       unless open?
         if openable?
@@ -137,6 +140,10 @@ module PreAssembly
     private
 
     attr_reader :assembly_directory
+
+    def validate_sidecar_checksums!
+      file_manifest&.validate_sidecar_checksums!(object: File.basename(container), checksums: object_file_checksums)
+    end
 
     def object_file_checksums
       object_files.to_h do |file|
