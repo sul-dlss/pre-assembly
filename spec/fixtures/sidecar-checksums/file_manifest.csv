@@ -1,0 +1,3 @@
+druid,filename,resource_label,sequence,publish,shelve,preserve,resource_type
+bc234fg5678,content.txt,Content,1,no,no,yes,file
+bc234fg5679,content.txt,Content,1,no,no,yes,file

@@ -81,6 +81,8 @@ module PreAssembly
                  message: object_validation_message }
       end
 
+      validate_sidecar_checksums!
+
       unless open?
         if openable?
           version_client.open(description: 'Accessioned via Preassembly')
@@ -138,6 +140,10 @@ module PreAssembly
     private
 
     attr_reader :assembly_directory
+
+    def validate_sidecar_checksums!
+      file_manifest&.validate_sidecar_checksums!(object: File.basename(container), checksums: object_file_checksums)
+    end
 
     def object_file_checksums
       object_files.to_h do |file|
