@@ -70,7 +70,7 @@ module PreAssembly
                  message: 'cannot accession when object is already in the process of accessioning' }
       end
 
-      # Validate the manifest first and reuse the parsed result for sidecar checks and metadata.
+      # trigger manifest validation before opening a version in DSA; memoized so the result is reused later
       file_manifest&.manifest
 
       # validate the object's files before opening a version in DSA, so that an object with a missing
