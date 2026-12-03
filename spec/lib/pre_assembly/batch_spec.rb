@@ -44,6 +44,45 @@ RSpec.describe PreAssembly::Batch do
     end
   end
 
+  context 'with a batch containing matching and mismatched sidecar checksums' do
+    let(:batch_context) do
+      create(:batch_context_with_deleted_output_dir, staging_location: 'spec/fixtures/sidecar-checksums', content_structure: 'file', using_file_manifest: true)
+    end
+    let(:assembly_staging_dir) { Dir.mktmpdir }
+    let(:item) { Cocina::RSpec::Factories.build(:dro, id: 'druid:bc234fg5679').new(access: dro_access) }
+    let(:version_client) { instance_double(Dor::Services::Client::ObjectVersion, current: '2', status:, open: true) }
+    let(:status) { instance_double(Dor::Services::Client::ObjectVersion::VersionStatus, open?: false, openable?: true, accessioning?: false) }
+
+    before do
+      allow(Settings).to receive(:assembly_staging_dir).and_return(assembly_staging_dir)
+      allow(StartAccession).to receive(:run)
+    end
+
+    after { FileUtils.remove_entry(assembly_staging_dir) }
+
+    it 'rejects the mismatched object before versioning or staging and accessions the matching object' do
+      batch.run_pre_assembly
+
+      expect(batch.objects_with_error).to eq(['bc234fg5678'])
+      failed, succeeded = YAML.load_stream(File.read(batch.progress_log_file))
+      expect(failed).to include(pid: 'bc234fg5678', status: 'error', pre_assem_finished: false, message: a_string_starting_with("checksum mismatch for 'content.txt'"))
+      expect(succeeded).to include(pid: 'bc234fg5679', status: 'success', pre_assem_finished: true)
+      expect(version_client).to have_received(:open).once
+      expect(File).not_to exist(DruidTools::Druid.new('bc234fg5678', assembly_staging_dir).path)
+      expect(File).to exist(File.join(DruidTools::Druid.new('bc234fg5679', assembly_staging_dir).path, 'content', 'content.txt'))
+      expect(StartAccession).to have_received(:run).with(druid: 'druid:bc234fg5679', batch_context:, workflow: 'assemblyWF').once
+      expect(StartAccession).not_to have_received(:run).with(druid: 'druid:bc234fg5678', batch_context:, workflow: 'assemblyWF')
+      expect(object_client).to have_received(:update).once do |params:|
+        files = params.structural.contains.flat_map { |file_set| file_set.structural.contains }
+        expect(files.map(&:filename)).to eq(['content.txt'])
+        expect(files.first.hasMessageDigests.map(&:to_h)).to contain_exactly(
+          { type: 'md5', digest: '91d403c9c9c3d6153d315132f07501e1' },
+          { type: 'sha1', digest: '01fa3d2eb7f18236540fc6951ca517b0a8808350' }
+        )
+      end
+    end
+  end
+
   describe '#pre_assemble_objects' do
     before do
       allow(StartAccession).to receive(:run)

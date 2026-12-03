@@ -70,9 +70,6 @@ module PreAssembly
                  message: 'cannot accession when object is already in the process of accessioning' }
       end
 
-      # trigger manifest validation before opening a version in DSA; memoized so the result is reused later
-      file_manifest&.manifest
-
       # validate the object's files before opening a version in DSA, so that an object with a missing
       # folder is never accessioned (which would unintentionally delete the files already in the repository)
       if (object_validation_message = object_files_valid?)
@@ -80,6 +77,8 @@ module PreAssembly
                  status: 'error',
                  message: object_validation_message }
       end
+
+      file_manifest&.validate_sidecar_checksums!(object: File.basename(container), checksums: object_file_checksums)
 
       unless open?
         if openable?

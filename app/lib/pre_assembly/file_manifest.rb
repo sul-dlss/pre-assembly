@@ -5,6 +5,7 @@ module PreAssembly
   # Documentation: https://consul.stanford.edu/spaces/SDR/pages/1812791944/Preassembly/Accessioning-complex-content
 
   # It is used by pre-assembly during the accessioning process to produce custom content metadata if a file manifest is supplied
+  # rubocop:disable-next Metrics/ClassLength
   class FileManifest
     attr_reader :csv_filename, :staging_location
 
@@ -48,12 +49,9 @@ module PreAssembly
     # actually generate content metadata for a specific object in the manifest
     # @returns [Cocina::Models::DROStructural] the structural metadata
     def generate_structure(cocina_dro:, object:, reading_order: nil, checksums: {})
-      item_structure = manifest[object]
-      raise "no structure found in manifest for `#{object}'" unless item_structure
-
       current_directory = Dir.pwd # this must be done before resources_hash is built
       structure = FromFileManifest::StructuralBuilder.build(cocina_dro:,
-                                                            resources: item_structure,
+                                                            resources: item_structure_for(object),
                                                             reading_order:,
                                                             staging_location:,
                                                             checksums:)
@@ -62,7 +60,17 @@ module PreAssembly
       structure
     end
 
+    def validate_sidecar_checksums!(object:, checksums:)
+      item_structure_for(object)[:file_sets].each_value do |file_set|
+        file_set[:files].each { |file| validate_checksum!(file:, checksums:) }
+      end
+    end
+
     private
+
+    def item_structure_for(object)
+      manifest.fetch(object) { raise "no structure found in manifest for `#{object}'" }
+    end
 
     def validate_rows(rows)
       raise 'no rows in file_manifest or missing header' if rows.empty?
@@ -134,6 +142,21 @@ module PreAssembly
 
     def read_checksum_from_file(md5_file)
       File.read(md5_file).scan(/[0-9a-fA-F]{32}/).first
+    end
+
+    def validate_checksum!(file:, checksums:)
+      sidecar_md5 = sidecar_md5_for(file)
+      return if sidecar_md5.blank?
+
+      computed_md5 = checksums.dig(file[:filename], :md5)
+      return if computed_md5.blank?
+      return if computed_md5.casecmp?(sidecar_md5)
+
+      raise "checksum mismatch for '#{file[:filename]}': sidecar MD5 (#{sidecar_md5}) does not match the computed MD5 (#{computed_md5})"
+    end
+
+    def sidecar_md5_for(file)
+      file[:hasMessageDigests]&.find { |digest| digest[:type] == 'md5' }&.fetch(:digest, nil)
     end
   end
 end

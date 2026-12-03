@@ -141,6 +141,39 @@ RSpec.describe PreAssembly::DigitalObject do
         expect(version_client).not_to have_received(:open)
       end
     end
+
+    context 'when a file manifest sidecar checksum does not match the computed checksum' do
+      let(:bc) { create(:batch_context, staging_location: 'spec/fixtures/multimedia', content_structure: 'media') }
+      let(:container) { 'spec/fixtures/multimedia/aa111aa1111' }
+      let(:object_files) do
+        ['aa111aa1111_001_a_pm.wav'].map { |filename| Assembly::ObjectFile.new("#{container}/#{filename}", relative_path: filename) }
+      end
+      let(:object_client) { instance_double(Dor::Services::Client::Object, version: version_client, find: Cocina::RSpec::Factories.build(:dro).new(access: { view: 'world' })) }
+      let(:version_status) { instance_double(Dor::Services::Client::ObjectVersion::VersionStatus, open?: false, openable?: true, accessioning?: false) }
+
+      before do
+        allow(version_client).to receive(:open)
+        allow(job_run.batch).to receive(:file_manifest).and_return(
+          PreAssembly::FileManifest.new(
+            staging_location: 'spec/fixtures/multimedia',
+            csv_filename: 'spec/fixtures/multimedia/file_manifest.csv'
+          )
+        )
+        allow(object.object_files.first).to receive(:md5).and_return('ffffffffffffffffffffffffffffffff')
+        allow(PreAssembly::AssemblyDirectory).to receive(:create)
+        allow(object).to receive(:stage_files)
+      end
+
+      it 'returns a preassembly error before opening a version, staging files, or starting accessioning' do
+        expect(status).to eq(status: 'error', pre_assem_finished: false,
+                             message: "checksum mismatch for 'aa111aa1111_001_a_pm.wav': " \
+                                      'sidecar MD5 (0e80068efa7b0d749ed5da097f6d1eea) does not match the computed MD5 (ffffffffffffffffffffffffffffffff)')
+        expect(version_client).not_to have_received(:open)
+        expect(PreAssembly::AssemblyDirectory).not_to have_received(:create)
+        expect(object).not_to have_received(:stage_files)
+        expect(StartAccession).not_to have_received(:run)
+      end
+    end
   end
 
   describe '#stage_files' do

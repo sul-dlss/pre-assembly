@@ -215,6 +215,21 @@ RSpec.describe DiscoveryReport do
       end
     end
 
+    context 'with a mismatched sidecar checksum for an existing object' do
+      let(:content_structure) { 'file' }
+      let(:bc_params) { super().merge(staging_location: 'spec/fixtures/sidecar-checksums', using_file_manifest: true) }
+      let(:batch) { job_run.batch }
+
+      it 'completes the report and includes file diffs for both objects' do
+        json = JSON.parse(report.to_builder.target!)
+        rows = json.fetch('rows')
+
+        expect(rows.pluck('druid')).to eq(%w[druid:bc234fg5678 druid:bc234fg5679])
+        expect(rows.pluck('file_diffs')).to all(include('added_files' => ['content.txt']))
+        expect(json.fetch('summary')).to include('objects_with_error' => [])
+      end
+    end
+
     context 'with item that is not registered' do
       let(:content_structure) { 'simple_image' }
 
