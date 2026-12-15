@@ -1,7 +1,6 @@
 version: 2.1
 orbs:
   ruby-rails: sul-dlss/ruby-rails@5.1.0
-  node: circleci/node@5.0.0
 workflows:
   build:
     jobs:
@@ -14,11 +13,6 @@ workflows:
       - ruby-rails/test-rails:
           name: test
           install-firefox: true
+          install-exiftool: true
+          build-assets: true
           context: dlss
-          before-test:
-            - run:
-                name: Install exiftool
-                command: curl -L http://cpanmin.us | perl - --sudo Image::ExifTool
-            - run:
-                name: Install javascript dependencies and build assets
-                command: bin/rake test:prepare
